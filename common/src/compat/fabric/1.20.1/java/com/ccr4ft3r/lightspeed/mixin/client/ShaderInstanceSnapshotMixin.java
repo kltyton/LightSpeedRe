@@ -104,6 +104,8 @@ public abstract class ShaderInstanceSnapshotMixin {
                     shader.getId(), this.vertexFormat, bindAttributes)) {
                 if (ShaderProgramSnapshot.restoreRaw(
                         shader, vertexDigest, fragmentDigest, this.vertexFormat, bindAttributes)) {
+                    this.vertexProgram = ShaderProgramSnapshot.createRestoredProgram(Program.Type.VERTEX, vertexName);
+                    this.fragmentProgram = ShaderProgramSnapshot.createRestoredProgram(Program.Type.FRAGMENT, fragmentName);
                     ShaderProgramSnapshot.forgetProgram(shader.getId());
                     return;
                 }

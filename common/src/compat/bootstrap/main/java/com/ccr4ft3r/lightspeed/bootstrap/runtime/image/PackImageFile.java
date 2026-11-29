@@ -64,10 +64,10 @@ final class PackImageFile {
         if (!generation.getParent().equals(logicalFile.getParent()) || !Files.isRegularFile(generation)) {
             throw new IOException("invalid PackImage generation path");
         }
-        Image image = mapGeneration(generation);
         if (!pointer.digest().equals(sha256(generation))) {
             throw new IOException("PackImage generation checksum mismatch " + generation);
         }
+        Image image = mapGeneration(generation);
         cleanupGenerations(generation);
         return image;
     }
@@ -97,6 +97,7 @@ final class PackImageFile {
                 move(temporary, generation);
             }
             writePointer(new Pointer(generationName, digest));
+            cleanupGenerations(generation);
             return Image.heap(entries);
         } finally {
             Files.deleteIfExists(temporary);
@@ -165,8 +166,47 @@ final class PackImageFile {
             throw new IOException("invalid PackImage file size " + fileBytes);
         }
         try (FileChannel channel = FileChannel.open(generation, StandardOpenOption.READ)) {
+            validateHeaderAndFingerprint(channel, fileBytes);
             MappedByteBuffer mapped = channel.map(FileChannel.MapMode.READ_ONLY, 0, fileBytes);
             return parse(mapped, fileBytes);
+        }
+    }
+
+    private void validateHeaderAndFingerprint(FileChannel channel, long fileBytes) throws IOException {
+        ByteBuffer header = ByteBuffer.allocate(HEADER_BYTES);
+        readFully(channel, header, 0L);
+        header.flip();
+        if (header.getInt() != MAGIC || header.getInt() != VERSION) {
+            throw new IOException("unsupported PackImage header");
+        }
+        int fingerprintLength = header.getInt();
+        int count = header.getInt();
+        long dataStart = header.getLong();
+        long dataBytes = header.getLong();
+        if (fingerprintLength <= 0 || fingerprintLength > MAX_FINGERPRINT_BYTES
+                || count < 0 || count > MAX_ENTRIES || dataBytes < 0 || dataBytes > maxDataBytes
+                || dataStart < HEADER_BYTES || dataStart > fileBytes
+                || dataStart - HEADER_BYTES > MAX_INDEX_BYTES
+                || dataStart + dataBytes != fileBytes
+                || HEADER_BYTES + (long) fingerprintLength > dataStart) {
+            throw new IOException("invalid PackImage bounds");
+        }
+        ByteBuffer fingerprintBuffer = ByteBuffer.allocate(fingerprintLength);
+        readFully(channel, fingerprintBuffer, HEADER_BYTES);
+        String storedFingerprint = strictUtf8(fingerprintBuffer.array());
+        if (!fingerprint.equals(storedFingerprint) && !storedFingerprint.equals(legacyFingerprint)) {
+            throw new IOException("PackImage fingerprint mismatch");
+        }
+    }
+
+    private static void readFully(FileChannel channel, ByteBuffer target, long position) throws IOException {
+        long cursor = position;
+        while (target.hasRemaining()) {
+            int read = channel.read(target, cursor);
+            if (read < 0) {
+                throw new IOException("truncated PackImage header");
+            }
+            cursor += read;
         }
     }
 
@@ -298,11 +338,20 @@ final class PackImageFile {
     }
 
     private void cleanupGenerations(Path keep) {
+        Path parent = logicalFile.getParent();
+        if (parent == null) {
+            return;
+        }
+        Path keepNormalized = keep.toAbsolutePath().normalize();
         String glob = logicalFile.getFileName() + ".*" + GENERATION_SUFFIX;
-        try (DirectoryStream<Path> generations = Files.newDirectoryStream(logicalFile.getParent(), glob)) {
+        try (DirectoryStream<Path> generations = Files.newDirectoryStream(parent, glob)) {
             for (Path generation : generations) {
-                if (!generation.equals(keep)) {
-                    Files.deleteIfExists(generation);
+                if (!generation.toAbsolutePath().normalize().equals(keepNormalized)) {
+                    try {
+                        Files.deleteIfExists(generation);
+                    } catch (IOException ignored) {
+                        // A locked/mapped previous generation on Windows must not block deleting other obsolete generations.
+                    }
                 }
             }
         } catch (IOException ignored) {

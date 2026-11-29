@@ -3,8 +3,10 @@ package com.ccr4ft3r.lightspeed.client.cache.assets;
 import com.ccr4ft3r.lightspeed.cache.assets.SnapshotFileStore;
 import com.ccr4ft3r.lightspeed.cache.assets.SnapshotMode;
 import com.ccr4ft3r.lightspeed.platform.LoaderEnvironment;
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.shaders.Program;
 import com.mojang.blaze3d.shaders.Shader;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import net.minecraft.SharedConstants;
@@ -62,7 +64,18 @@ public final class ShaderProgramSnapshot {
     }
 
     public static Program createDummyProgram(Program.Type type, String name) {
-        return new DummyProgram(type, name);
+        return new DummyProgram(type, 0, name);
+    }
+
+    /**
+     * Allocates an uncompiled OpenGL shader handle for a binary-restored ShaderInstance stage so
+     * debug labelers (such as Iris/Oculus GLDebug.nameObject) observe a valid GL_SHADER object.
+     */
+    public static Program createRestoredProgram(Program.Type type, String name) {
+        RenderSystem.assertOnRenderThread();
+        int glType = type == Program.Type.VERTEX ? GL20.GL_VERTEX_SHADER : GL20.GL_FRAGMENT_SHADER;
+        int shaderId = GlStateManager.glCreateShader(glType);
+        return new DummyProgram(type, shaderId, name);
     }
 
     public static void beginTrackingProgram(int programId) {
@@ -559,8 +572,16 @@ public final class ShaderProgramSnapshot {
     }
 
     private static final class DummyProgram extends Program {
-        private DummyProgram(Program.Type type, String name) {
-            super(type, 0, name);
+        private int shaderId;
+
+        private DummyProgram(Program.Type type, int shaderId, String name) {
+            super(type, shaderId, name);
+            this.shaderId = shaderId;
+        }
+
+        @Override
+        public int getId() {
+            return this.shaderId;
         }
 
         @Override
@@ -569,6 +590,12 @@ public final class ShaderProgramSnapshot {
 
         @Override
         public void close() {
+            int id = this.shaderId;
+            if (id > 0) {
+                this.shaderId = -1;
+                RenderSystem.assertOnRenderThread();
+                GlStateManager.glDeleteShader(id);
+            }
         }
     }
 }

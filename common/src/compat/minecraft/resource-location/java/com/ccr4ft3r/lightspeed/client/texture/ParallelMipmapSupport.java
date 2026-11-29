@@ -3,7 +3,6 @@ package com.ccr4ft3r.lightspeed.client.texture;
 import net.minecraft.client.renderer.texture.SpriteContents;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -33,25 +32,6 @@ public final class ParallelMipmapSupport {
 
     public static boolean enabled() {
         return ENABLED;
-    }
-
-    public static int effectiveMipLevel(List<SpriteContents> contents, int requestedMipLevel) {
-        if (requestedMipLevel <= 0 || contents == null || contents.isEmpty()) {
-            return requestedMipLevel;
-        }
-        int minDim = Integer.MAX_VALUE;
-        int minPow2 = 1 << requestedMipLevel;
-        for (SpriteContents sprite : contents) {
-            int width = sprite.width();
-            int height = sprite.height();
-            minDim = Math.min(minDim, Math.min(width, height));
-            int lowest = Math.min(Integer.lowestOneBit(width), Integer.lowestOneBit(height));
-            if (lowest < minPow2) {
-                minPow2 = lowest;
-            }
-        }
-        int clamped = Mth.log2(Math.min(minDim, minPow2));
-        return clamped < requestedMipLevel ? clamped : requestedMipLevel;
     }
 
     public static CompletableFuture<Void> increaseMipLevelsAsync(

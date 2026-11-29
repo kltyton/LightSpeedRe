@@ -75,6 +75,40 @@ public final class StartupByteImageSegmentCheck {
             require(corruptEntry.get(corruptKey) == null,
                     "corrupt PackImage entry did not fail open");
             require(corruptEntry.failures() > 0, "corrupt PackImage entry was not reported");
+
+            // Consecutive fingerprint mismatches must prune obsolete .lspi generations during write().
+            Path rotatingDir = directory.resolve("rotating");
+            Path rotatingFile = rotatingDir.resolve("class-image-v2.bin");
+            for (int run = 1; run <= 6; run++) {
+                StartupByteImage mismatched = new StartupByteImage(
+                        rotatingFile, "fp-" + run, 1024, "mismatch-" + run);
+                mismatched.get("s\told\0k" + run);
+                mismatched.record("s\tnew-" + run + "\0k" + run, new byte[]{(byte) run, 1, 2, 3});
+                mismatched.persist();
+                try (var generations = Files.list(rotatingDir)) {
+                    long count = generations.filter(path -> path.getFileName().toString().endsWith(".lspi")).count();
+                    require(count == 1,
+                            "expected 1 .lspi generation after fingerprint mismatch write #" + run + ", found " + count);
+                }
+            }
+
+            // A single unremovable generation directory/locked entry must not abort deleting remaining obsolete .lspi files.
+            Path lockedDir = directory.resolve("locked-cleanup");
+            Path lockedFile = lockedDir.resolve("class-image-v2.bin");
+            StartupByteImage seed = new StartupByteImage(lockedFile, "stable", 1024, "locked-seed");
+            seed.record("s\tv1\0k1", new byte[]{1, 2, 3, 4});
+            seed.persist();
+            Path unremovableObsolete = lockedDir.resolve("class-image-v2.bin.0000000000000000000000000000000000000000000000000000000000000000.lspi");
+            Files.createDirectories(unremovableObsolete);
+            Files.writeString(unremovableObsolete.resolve("keep"), "non-empty-dir-causes-DirectoryNotEmptyException");
+            Path removableObsoleteA = lockedDir.resolve("class-image-v2.bin.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.lspi");
+            Path removableObsoleteB = lockedDir.resolve("class-image-v2.bin.zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz.lspi");
+            Files.write(removableObsoleteA, new byte[]{1});
+            Files.write(removableObsoleteB, new byte[]{2});
+            PackImageFile.Image reloadedLocked = new PackImageFile(lockedFile, "stable", 1024, 32 * 1024 * 1024).load();
+            require(reloadedLocked.isMapped(), "expected valid generation to load despite obsolete cleanup error");
+            require(!Files.exists(removableObsoleteA) && !Files.exists(removableObsoleteB),
+                    "cleanup loop aborted after encountering an unremovable .lspi entry");
             System.out.println("SEGMENTED_STARTUP_IMAGE_OK");
         } finally {
             try (var paths = Files.walk(directory)) {

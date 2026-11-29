@@ -85,6 +85,8 @@ public abstract class ShaderInstanceSnapshotMixin {
             Operation<Program> fragmentOp = this.lightspeed$fragmentOp;
             lightspeed$clearDeferred();
             if (ShaderProgramSnapshot.restoreRaw(shader, vertexDigest, fragmentDigest, this.vertexFormat)) {
+                this.vertexProgram = ShaderProgramSnapshot.createRestoredProgram(Program.Type.VERTEX, vertexName);
+                this.fragmentProgram = ShaderProgramSnapshot.createRestoredProgram(Program.Type.FRAGMENT, fragmentName);
                 return;
             }
             this.vertexProgram = vertexOp.call(provider, Program.Type.VERTEX, vertexName);
