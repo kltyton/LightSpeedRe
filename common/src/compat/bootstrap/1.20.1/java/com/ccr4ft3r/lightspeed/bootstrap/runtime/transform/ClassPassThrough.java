@@ -6,6 +6,9 @@ import org.objectweb.asm.Opcodes;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -60,6 +63,7 @@ public final class ClassPassThrough {
     private static final LongAdder MIXIN_PLUGIN_SKIPPED = new LongAdder();
     private static volatile Scope scope;
     private static volatile ClassLoader generatorLoader;
+    private static volatile TrackerBinding trackerBinding;
     private static final ClassValue<Boolean> TRUSTED = new ClassValue<>() {
         @Override
         protected Boolean computeValue(Class<?> type) {
@@ -89,7 +93,14 @@ public final class ClassPassThrough {
                 ClassLoader loader = type.getClassLoader();
                 Class<?> tracker = Class.forName(TRACKER, false, loader);
                 RuntimeModuleAccess.openToAgent(tracker);
-                return new MixinAccess(processors, method(tracker, "processClass", 4), method(tracker, "handlesClass", 3));
+                Method trackMethod = method(tracker, "processClass", 4);
+                Method handlesMethod = method(tracker, "handlesClass", 3);
+                MethodHandles.Lookup lookup = MethodHandles.lookup();
+                MethodHandle trackHandle = lookup.unreflect(trackMethod)
+                        .asType(MethodType.methodType(boolean.class, Object.class, Object.class, Object.class, Object.class, String.class));
+                MethodHandle handlesHandle = lookup.unreflect(handlesMethod)
+                        .asType(MethodType.methodType(EnumSet.class, Object.class, Object.class, boolean.class, String.class));
+                return new MixinAccess(processors, trackHandle, handlesHandle);
             } catch (ReflectiveOperationException exception) {
                 throw new IllegalStateException("unsupported Mixin processor bridge", exception);
             }
@@ -240,29 +251,24 @@ public final class ClassPassThrough {
             return true;
         }
 
-        MixinAccess access = MIXIN_ACCESS.get(mixin.getClass());
-        Object tracker = classTracker(access, mixin);
-        if (tracker == null || scope != active || active.revision != MixinTargetIndex.revision()
+        TrackerBinding binding = bindTracker(mixin);
+        if (binding == null || scope != active || active.revision != MixinTargetIndex.revision()
                 || invoke(active.currentEnvironment, null) != active.environment) return false;
         // The two supported generators emit in target packages or asm.synthetic;
         // Scope excludes both. The tracker protects its own loaded-class set.
         invoke(AUDIT.get(audit.getClass()), audit, name, reason);
-        invoke(access.trackClass, tracker, mixinPhase, null, asmType, reason);
+        trackClass(binding, mixinPhase, asmType, reason);
         BYPASSED.increment();
         return true;
     }
 
     public static EnumSet<?> phases(Object plugin, Object asmType, boolean empty, String reason) {
-        if (empty || "mixin".equals(reason)) return null;
-        Class<?> type = plugin.getClass();
-        if (!TRUSTED.get(type)
-                || type.getName().equals(MIXIN) && !TRUSTED.get(type.getSuperclass())) return null;
-        MixinAccess access = MIXIN_ACCESS.get(type);
-        Object tracker = classTracker(access, plugin);
-        if (tracker == null) return null;
+        if (empty || !MixinTargetIndex.isProcessorInstalled() || "mixin".equals(reason)) return null;
+        TrackerBinding binding = bindTracker(plugin);
+        if (binding == null) return null;
         // For existing bytes the standard handler always selects AFTER, even
         // before Mixin prepares its target index. Only the tracker validates here.
-        EnumSet<?> phases = (EnumSet<?>) invoke(access.handlesClass, tracker, asmType, false, reason);
+        EnumSet<?> phases = queryTrackerPhases(binding, asmType, reason);
         PHASE_QUERIES.increment();
         return phases.clone();
     }
@@ -273,23 +279,31 @@ public final class ClassPassThrough {
                 || !((Enum<?>) phase).name().equals("AFTER")
                 || (!plugin.getClass().getName().equals(MIXIN) && !plugin.getClass().getName().equals(MIXIN_LEGACY))
                 || plugin.getClass().getClassLoader() != active.loader
-                || !TRUSTED.get(plugin.getClass())
-                || plugin.getClass().getName().equals(MIXIN) && !TRUSTED.get(plugin.getClass().getSuperclass())
                 || !active.containsNoWork(name)
                 || scope != active || active.revision != MixinTargetIndex.revision()
                 || invoke(active.currentEnvironment, null) != active.environment) return false;
-        MixinAccess access = MIXIN_ACCESS.get(plugin.getClass());
-        Object tracker = classTracker(access, plugin);
-        if (tracker == null) return false;
-        invoke(access.trackClass, tracker, phase, null, asmType, reason);
+        TrackerBinding binding = bindTracker(plugin);
+        if (binding == null) return false;
+        trackClass(binding, phase, asmType, reason);
         MIXIN_PLUGIN_SKIPPED.increment();
         return true;
     }
 
-    private static Object classTracker(MixinAccess access, Object plugin) {
+    private static TrackerBinding bindTracker(Object plugin) {
+        TrackerBinding cached = trackerBinding;
+        if (cached != null && cached.plugin == plugin && cached.processors.size() == 2
+                && cached.processors.get(0) == cached.first && cached.processors.get(1) == cached.second) {
+            return cached;
+        }
+        Class<?> type = plugin.getClass();
+        if (!TRUSTED.get(type)
+                || type.getName().equals(MIXIN) && !TRUSTED.get(type.getSuperclass())) return null;
+        MixinAccess access = MIXIN_ACCESS.get(type);
         try {
             List<?> processors = (List<?>) access.processors.get(plugin);
             if (processors.size() != 2) return null;
+            Object first = processors.get(0);
+            Object second = processors.get(1);
             boolean handler = false;
             Object tracker = null;
             for (Object processor : processors) {
@@ -298,9 +312,32 @@ public final class ClassPassThrough {
                 else if (processor.getClass().getName().equals(TRACKER)) tracker = processor;
                 else return null;
             }
-            return handler ? tracker : null;
+            if (!handler || tracker == null) return null;
+            TrackerBinding bound = new TrackerBinding(plugin, processors, first, second, tracker, access);
+            trackerBinding = bound;
+            return bound;
         } catch (IllegalAccessException exception) {
             throw new IllegalStateException(exception);
+        }
+    }
+
+    private static EnumSet<?> queryTrackerPhases(TrackerBinding binding, Object asmType, String reason) {
+        try {
+            return (EnumSet<?>) binding.access.handlesClass.invokeExact(binding.tracker, asmType, false, reason);
+        } catch (RuntimeException | Error exception) {
+            throw exception;
+        } catch (Throwable throwable) {
+            throw new IllegalStateException(throwable);
+        }
+    }
+
+    private static void trackClass(TrackerBinding binding, Object phase, Object asmType, String reason) {
+        try {
+            boolean ignored = (boolean) binding.access.trackClass.invokeExact(binding.tracker, phase, (Object) null, asmType, reason);
+        } catch (RuntimeException | Error exception) {
+            throw exception;
+        } catch (Throwable throwable) {
+            throw new IllegalStateException(throwable);
         }
     }
 
@@ -336,7 +373,10 @@ public final class ClassPassThrough {
     public static long phaseQueries() { return PHASE_QUERIES.sum(); }
     public static long mixinPluginSkipped() { return MIXIN_PLUGIN_SKIPPED.sum(); }
 
-    private record MixinAccess(Field processors, Method trackClass, Method handlesClass) { }
+    private record MixinAccess(Field processors, MethodHandle trackClass, MethodHandle handlesClass) { }
+
+    private record TrackerBinding(Object plugin, List<?> processors, Object first, Object second,
+                                  Object tracker, MixinAccess access) { }
 
     private record Scope(ClassLoader loader, Object environment, Method currentEnvironment,
                          Set<String> targetClasses, Set<String> targetPackages, Prefixes mixinPackages,

@@ -300,6 +300,9 @@ public final class LauncherTransformer implements ClassFileTransformer {
             if (MIXIN_CONFIG.equals(className)) {
                 MixinTargetIndex.trackingInstalled(loader);
             }
+            if (MIXIN_PROCESSOR.equals(className)) {
+                MixinTargetIndex.processorInstalled(loader);
+            }
             if (MIXIN_EXTENSIONS.equals(className)) {
                 ClassPassThrough.generatorTrackingInstalled(loader);
             }

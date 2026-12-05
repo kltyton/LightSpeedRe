@@ -21,6 +21,7 @@ public final class MixinTargetIndex {
     private static final LongAdder FAILURES = new LongAdder();
     private static final Set<ClassLoader> TRACKED_LOADERS = Collections.newSetFromMap(new WeakHashMap<>());
     private static volatile boolean trackingInstalled;
+    private static volatile boolean processorInstalled;
     private static final Map<Object, State> STATES = new ConcurrentHashMap<>();
     private static final ClassValue<Method> TARGETS = new ClassValue<>() {
         @Override
@@ -59,6 +60,14 @@ public final class MixinTargetIndex {
         }
         trackingInstalled = true;
         invalidate();
+    }
+
+    public static void processorInstalled(ClassLoader loader) {
+        processorInstalled = true;
+    }
+
+    public static boolean isProcessorInstalled() {
+        return processorInstalled;
     }
 
     public static void invalidate() {

@@ -147,6 +147,8 @@ public final class LauncherTransformer implements ClassFileTransformer {
                     target("c354f62d30691abf138619853ece6c8f242250384ab77013fab36a3c2b6b427c",
                             MixinTargetIndexPatch::processor),
                     target("d9372130e8fce5621ffda053ffebc975c160b1245ac328c5b2be8e5f7d708cd0",
+                            MixinTargetIndexPatch::processor),
+                    target("4a1502b026be4f5699a4cfa3e346eebba99736b98e5f5900330cd60534b4c81f",
                             MixinTargetIndexPatch::processor))),
             Map.entry(MIXIN_CONFIG, List.of(
                     target("c8e65a2dd439840f831473100adeb2f0420c0a1ae2fb1b7e5e9bea586d725ce3",
@@ -157,6 +159,8 @@ public final class LauncherTransformer implements ClassFileTransformer {
                     target("4e1778d03277fd62bde5fce2d65932922f8cb710926a0ecb94393f3a7d2dfb47",
                             MixinOpcodeNamePatch::apply),
                     target("f739f2b50dc1deb178df4cd16a977808795d965a0fe0118a5af233f5db8abe37",
+                            MixinOpcodeNamePatch::apply),
+                    target("7d09e6f007a2ffb7ed3cb4e67d044b2941b7e6521c5ae70a7527391a20ee1c0f",
                             MixinOpcodeNamePatch::apply))),
             Map.entry(ASM_TYPE, List.of(
                     targetWithoutAgentRead("282547d85fa24798e6e79ca9edacae02d5a95ceab980cf1bbe4f88823ad06574",
@@ -309,6 +313,9 @@ public final class LauncherTransformer implements ClassFileTransformer {
             }
             if (MIXIN_CONFIG.equals(className)) {
                 MixinTargetIndex.trackingInstalled(loader);
+            }
+            if (MIXIN_PROCESSOR.equals(className)) {
+                MixinTargetIndex.processorInstalled(loader);
             }
             if (MIXIN_EXTENSIONS.equals(className)) {
                 ClassPassThrough.generatorTrackingInstalled(loader);

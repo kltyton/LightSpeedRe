@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.0.15
+
+### English
+
+- Fix post-launch title screen freeze when ModernFix's `mixin.perf.clear_mixin_classinfo` is enabled (#37): `ModernFixAuditMixin` now schedules unhandled Mixin target auditing in `<= 4 ms` Render-thread slices with inter-slice frame yields via `RenderThreadAuditScheduler` before running the final native `MixinEnvironment.audit()` check, preserving full OpenGL context safety, exception propagation, and `ClassInfo` memory cleanup without stalling the UI.
+- Fix intermittent early-window `NullPointerException` in `DisplayWindow.initRender` on Forge 1.20.1 / NeoForge 1.21.1 (#38): defer `EarlyBootstrap.start(...)` out of `EarlyBootstrapService`'s constructor (`discoverServices`) into `beginScanning(IEnvironment)`, ensuring LightSpeed's early pre-index never runs before `FMLServiceProvider.initialize()` reloads `fml.toml`.
+- Fix Bootstrap Agent startup regression on NeoForge 1.21.1 with `sponge-mixin 0.15.5 / 0.16.3–0.16.5`: add verified SHA-256 fingerprints for `MixinProcessor` and `Bytecode` in `LauncherTransformer`, gate `ClassPassThrough.phases()` on `MixinTargetIndex.isProcessorInstalled()` so unsupported Mixin versions never incur partial-patch overhead, and replace hot-path per-class reflection with cached `MethodHandle` bindings.
+
+### 中文
+
+- 修复启用 ModernFix `mixin.perf.clear_mixin_classinfo` 时进入标题页后短暂卡死的问题（#37）：`ModernFixAuditMixin` 改由 `RenderThreadAuditScheduler` 将未处理 Mixin 目标按单次 `<= 4 ms` 预算分片提交到渲染线程并在片间让步放行帧渲染，最后在渲染线程完成原生 `MixinEnvironment.audit()` 收尾，在完整保留 OpenGL 上下文安全、原始异常传播与 `ClassInfo` 内存清理的前提下消除界面卡顿。
+- 修复 Forge 1.20.1 / NeoForge 1.21.1 偶发早启窗口 `DisplayWindow.initRender` 空指针崩溃（#38）：将 `EarlyBootstrapService` 中的 `EarlyBootstrap.start(...)` 从构造器（`discoverServices` 阶段）移至 `beginScanning(IEnvironment)`，确保早启预索引严格在 `FMLServiceProvider.initialize()` 完成 `fml.toml` 重载之后启动。
+- 修复 NeoForge 1.21.1 搭配 `sponge-mixin 0.15.5 / 0.16.3–0.16.5` 时开启 Bootstrap Agent 反而拖慢类加载阶段的退化：在 `LauncherTransformer` 中补充经字节码核实的 `MixinProcessor` 与 `Bytecode` 指纹；将 `ClassPassThrough.phases()` 门控于 `MixinTargetIndex.isProcessorInstalled()`，避免未来未知 Mixin 版本触发半打补丁开销；并将热路径反射替换为缓存 `MethodHandle` 调用。
+
 ## 2.0.14
 
 ### English
