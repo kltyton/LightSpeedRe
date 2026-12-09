@@ -16,6 +16,8 @@ import java.util.List;
 /** Startup preferences stored in Fabric's configuration directory. */
 public final class FabricLightspeedConfig {
     private static boolean loaded;
+    private static boolean displayStartupTime = true;
+    public boolean showStartupTime = true;
     public boolean dedicatedResourceReloadExecutor = true;
     public boolean parallelResourceLookup = true;
     public boolean cacheResourceExistence = true;
@@ -45,6 +47,7 @@ public final class FabricLightspeedConfig {
                     .anyMatch(value -> value == null || value.isBlank() || value.equals("*"))) {
                 throw new IllegalArgumentException("Resource reload isolation requires explicit class-name prefixes");
             }
+            displayStartupTime = config.showStartupTime;
             GlobalCache.shouldAsyncPreloadPacks = false;
             GlobalCache.shouldUseDedicatedResourceReloadExecutor = config.dedicatedResourceReloadExecutor;
             GlobalCache.shouldParallelizeResourcePackLookup = config.parallelResourceLookup;
@@ -56,5 +59,9 @@ public final class FabricLightspeedConfig {
         } catch (IOException | RuntimeException exception) {
             throw new IllegalStateException("Cannot read Lightspeed configuration " + file, exception);
         }
+    }
+
+    public static boolean shouldShowStartupTime() {
+        return displayStartupTime;
     }
 }

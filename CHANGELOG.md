@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.0.16
+
+### English
+
+- Fix custom `PackType` resources being skipped by Lightspeed's early mod pack index (resolving JsonThings / Tinkers' Things / Tinkers' Katanas 0-registration cascades and `EncoderException: Empty ItemStack not allowed` disconnects on world creation): add `ModPackIndex#supports(PackType)` so `CLIENT_RESOURCES` and `SERVER_DATA` keep lock-free indexed lookups while non-standard `PackType`s fall through cleanly to `PathResourceCache` / vanilla resolution across Forge and NeoForge, guard `extractSingleJarPack`, `DelegatingResourcePackMixin`, and `VanillaPackResourcesMixin` against non-standard `PackType`s, and switch `VanillaPackIndex` / `PackPathIndex` to dynamic maps safe for runtime-extended `PackType` enums.
+- Fix Veil 4.3.2 vanilla shader recompilation failures (`Failed to recompile vanilla shader` / `IOException: Couldn't link shader`) when Lightspeed's shader binary cache restores `DummyProgram` placeholders: remove the shadowed `shaderId` field and `getId()` override in `ShaderProgramSnapshot$DummyProgram` (1.20.1 & 1.21.1), forward `attachToShader(Shader)` to `super.attachToShader(shader)` whenever `Program.id` is temporarily swapped to a freshly compiled shader handle, and retain single-delete placeholder cleanup for Iris/Oculus debug labels (#36).
+- Fix `ExceptionInInitializerError` / `NoClassDefFoundError: com/ccr4ft3r/lightspeed/startup/compat/ResourceLocationLookupSupport` on NeoForge / Forge when another mod fails FML dependency validation and FML omits Lightspeed from `Layer.GAME` (#39): replace external table lookups in `ResourceLocationHashTransformer` with self-contained inline 128-bit ASCII bitmasks, and gate `Layer.GAME`-helper transformers in `CompatClassTransformer` and direct `ITransformer`s on `isLightspeedLoadedInGameLayer()` so the Loader error screen always renders cleanly.
+- Fix Forge 1.20.1 / NeoForge 1.21.1 async language reload stalls (`LoadingOverlay` hanging after `modifyBakingResult`) and `ConcurrentModificationException` bursts with third-party `ClientLanguage` mixins (such as AutoTranslation): ensure `PreparationBarrier#wait` is always invoked even if background preparation throws, detect non-isolated third-party `@MixinMerged` hooks on `ClientLanguage` generically via `LanguageReloadPrefetch` to pre-read language `Resource` stacks and `byte[]` payloads asynchronously while executing `ClientLanguage.loadFrom` safely on the render thread during Apply, and snapshot mutable language order lists before `loadFrom` across `LanguageManagerMixin` and `OculusClientLanguageMixin`.
+
+### 中文
+
+- 修复早期模组资源包索引拦截自定义 `PackType` 导致 `JsonThings` / `Tinkers' Things` / `Tinkers' Katanas` 物品 0 注册及创建世界进服时触发 `EncoderException: Empty ItemStack not allowed` 断连的问题：为 `ModPackIndex` 新增 `supports(PackType)`，在保持标准 `assets/` 与 `data/` 零损耗索引的同时令自定义 `PackType` 完整透传至 `PathResourceCache` / 原版路径查询；同步加固 `extractSingleJarPack`、`DelegatingResourcePackMixin`、`VanillaPackResourcesMixin`，并将 `VanillaPackIndex` 与 `PackPathIndex` 改为兼容运行时扩展枚举的动态映射。
+- 修复开启着色器二进制缓存后与 Veil 4.3.2 共装时触发大量 `Failed to recompile vanilla shader` / `Couldn't link shader` 的问题：在 1.20.1 与 1.21.1 的 `ShaderProgramSnapshot$DummyProgram` 中移除遮蔽父类的 `shaderId` 字段与 `getId()` 覆写，当外部重编译临时替换 `Program.id` 时正常委托 `super.attachToShader(shader)`，同时完整保留缓存命中性能与 Iris/Oculus 调试标签句柄释放。
+- 修复存在缺失依赖或模组校验错误时 FML 未将本模组加载至 `Layer.GAME`，进而引发 `NoClassDefFoundError: com/ccr4ft3r/lightspeed/startup/compat/ResourceLocationLookupSupport` 导致连报错界面都无法打开的问题（#39）：将 `ResourceLocationHashTransformer` 改写为完全自包含的内联 128 位 ASCII 位掩码，并统一通过 `isLightspeedLoadedInGameLayer()` 守卫全部引用 `Layer.GAME` 辅助类的字节码转换器。
+- 修复 Forge 1.20.1 / NeoForge 1.21.1 异步语言重载在搭配第三方 `ClientLanguage` Mixin（如 AutoTranslation）时伴随大量 `ConcurrentModificationException` 并卡死在 `modifyBakingResult` 之后的问题：确保后台准备异常时依然必定触发 `PreparationBarrier#wait` 防止重载屏障死锁；通过 `LanguageReloadPrefetch` 通用检测 `ClientLanguage` 上的第三方 `@MixinMerged` 挂钩，自动切换为后台并发预取语言资源栈与一次性 `byte[]` 缓冲、Apply 阶段在渲染线程安全执行 `ClientLanguage.loadFrom`；并在 `LanguageManagerMixin` 与 `OculusClientLanguageMixin` 调用 `loadFrom` 前快照语言顺序以免疫第三方 `list.clear()`。
+
 ## 2.0.15
 
 ### English

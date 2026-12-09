@@ -1,5 +1,6 @@
 package com.ccr4ft3r.lightspeed.startup.bootstrap.transform.loading;
 
+import com.ccr4ft3r.lightspeed.startup.bootstrap.transform.CompatClassTransformer;
 import com.ccr4ft3r.lightspeed.startup.bootstrap.transform.TransformAsmHelper;
 import cpw.mods.modlauncher.api.ITransformer;
 import cpw.mods.modlauncher.api.ITransformerVotingContext;
@@ -56,7 +57,9 @@ public final class ModContainerPreparationTransformer implements ITransformer<Cl
 
     @Override
     public TransformerVoteResult castVote(ITransformerVotingContext context) {
-        return TransformerVoteResult.YES;
+        return CompatClassTransformer.isLightspeedLoadedInGameLayer()
+                ? TransformerVoteResult.YES
+                : TransformerVoteResult.NO;
     }
 
     @Override

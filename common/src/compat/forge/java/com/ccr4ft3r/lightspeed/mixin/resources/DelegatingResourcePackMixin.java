@@ -82,6 +82,9 @@ public abstract class DelegatingResourcePackMixin implements NamespaceFilteredPa
 
     @Unique
     private List<PackResources> lightspeed$namespaceCandidates(PackType type, String namespace) {
+        if (type != PackType.CLIENT_RESOURCES && type != PackType.SERVER_DATA) {
+            return null;
+        }
         boolean isAssets = type == PackType.CLIENT_RESOURCES;
         if (isAssets ? !lightspeed$assetsLowercase : !lightspeed$dataLowercase) {
             return null;

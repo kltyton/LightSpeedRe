@@ -224,7 +224,7 @@ public abstract class PathResourcePackMixin implements IPathResourcePack, IPackR
         ResourcePathIndex index = null;
         try {
             ModPackIndex earlyIndex = lightspeed$earlyModIndex;
-            if (earlyIndex != null) {
+            if (earlyIndex != null && earlyIndex.supports(type)) {
                 ResourcePathIndex earlyPaths = earlyIndex.pathIndex(type, namespace);
                 if (earlyPaths != null) {
                     earlyPaths.forEachAtOrUnder(path, resourcePath -> {
@@ -388,14 +388,14 @@ public abstract class PathResourcePackMixin implements IPathResourcePack, IPackR
     @Override
     public ResourcePathIndex lightspeed$earlyPathIndex(PackType type, String namespace) {
         ModPackIndex earlyIndex = lightspeed$earlyModIndex;
-        return earlyIndex == null ? null : earlyIndex.pathIndex(type, namespace);
+        return earlyIndex != null && earlyIndex.supports(type) ? earlyIndex.pathIndex(type, namespace) : null;
     }
 
     @Override
     public Boolean lightspeed$hasIndexedResource(PackType type, ResourceLocation location) {
         PackType effectiveType = lightspeed$effectiveType(type, location);
         ModPackIndex earlyIndex = lightspeed$earlyModIndex;
-        if (earlyIndex != null) {
+        if (earlyIndex != null && earlyIndex.supports(effectiveType)) {
             return earlyIndex.contains(effectiveType, location.getNamespace(), location.getPath());
         }
         if (lightspeed$bootstrapIndexHandle != BootstrapAgentBridge.UNKNOWN) {
@@ -444,7 +444,7 @@ public abstract class PathResourcePackMixin implements IPathResourcePack, IPackR
             return null;
         }
         ModPackIndex earlyIndex = lightspeed$earlyModIndex;
-        if (earlyIndex != null) {
+        if (earlyIndex != null && earlyIndex.supports(type)) {
             ResourcePathIndex earlyPaths = earlyIndex.pathIndex(type, namespace);
             return earlyPaths != null && earlyPaths.hasAtOrUnder(path);
         }
@@ -575,7 +575,7 @@ public abstract class PathResourcePackMixin implements IPathResourcePack, IPackR
         return () -> {
             PackType effectiveType = lightspeed$effectiveType(type, location);
             ModPackIndex earlyIndex = lightspeed$earlyModIndex;
-            if (earlyIndex != null && GlobalCache.isEnabled) {
+            if (earlyIndex != null && earlyIndex.supports(effectiveType) && GlobalCache.isEnabled) {
                 InputStream direct = earlyIndex.openEntryStream(
                         effectiveType.getDirectory() + '/' + location.getNamespace() + '/' + location.getPath());
                 if (direct != null) {
@@ -614,7 +614,8 @@ public abstract class PathResourcePackMixin implements IPathResourcePack, IPackR
 
     @Unique
     private static PackType lightspeed$effectiveType(PackType type, ResourceLocation location) {
-        return location.getPath().startsWith("lang/") ? PackType.CLIENT_RESOURCES : type;
+        return type == PackType.SERVER_DATA && location.getPath().startsWith("lang/")
+                ? PackType.CLIENT_RESOURCES : type;
     }
 
     @Unique

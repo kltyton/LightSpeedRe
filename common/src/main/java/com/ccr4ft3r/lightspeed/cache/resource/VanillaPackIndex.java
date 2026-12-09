@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Lazy per-{@link PackType} compact startup index for {@code VanillaPackResources}.
@@ -27,14 +28,14 @@ import java.util.Map;
 public final class VanillaPackIndex {
     private static final TypeSnapshot FAILED = new TypeSnapshot(Map.of(), false);
 
-    private final TypeSnapshot[] snapshots = new TypeSnapshot[PackType.values().length];
+    private final Map<PackType, TypeSnapshot> snapshots = new ConcurrentHashMap<>(4);
     private final ResourcePathValidationCache validation = new ResourcePathValidationCache();
 
     public TypeSnapshot getIfLoaded(PackType type) {
         if (type == null) {
             return null;
         }
-        TypeSnapshot snapshot = snapshots[type.ordinal()];
+        TypeSnapshot snapshot = snapshots.get(type);
         return snapshot != null && snapshot.valid ? snapshot : null;
     }
 
@@ -42,16 +43,15 @@ public final class VanillaPackIndex {
         if (type == null || pathsForType == null) {
             return null;
         }
-        int slot = type.ordinal();
-        TypeSnapshot current = snapshots[slot];
+        TypeSnapshot current = snapshots.get(type);
         if (current != null) {
             return current.valid ? current : null;
         }
         synchronized (this) {
-            current = snapshots[slot];
+            current = snapshots.get(type);
             if (current == null) {
                 current = build(pathsForType.get(type));
-                snapshots[slot] = current;
+                snapshots.put(type, current);
             }
             return current.valid ? current : null;
         }
@@ -62,7 +62,7 @@ public final class VanillaPackIndex {
     }
 
     public void clear() {
-        Arrays.fill(snapshots, null);
+        snapshots.clear();
     }
 
     private static TypeSnapshot build(List<Path> roots) {

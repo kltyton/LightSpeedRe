@@ -572,27 +572,26 @@ public final class ShaderProgramSnapshot {
     }
 
     private static final class DummyProgram extends Program {
-        private int shaderId;
+        private int placeholderId;
 
         private DummyProgram(Program.Type type, int shaderId, String name) {
             super(type, shaderId, name);
-            this.shaderId = shaderId;
-        }
-
-        @Override
-        public int getId() {
-            return this.shaderId;
+            this.placeholderId = shaderId;
         }
 
         @Override
         public void attachToShader(Shader shader) {
+            int currentId = super.getId();
+            if (currentId > 0 && currentId != this.placeholderId) {
+                super.attachToShader(shader);
+            }
         }
 
         @Override
         public void close() {
-            int id = this.shaderId;
+            int id = this.placeholderId;
             if (id > 0) {
-                this.shaderId = -1;
+                this.placeholderId = -1;
                 RenderSystem.assertOnRenderThread();
                 GlStateManager.glDeleteShader(id);
             }

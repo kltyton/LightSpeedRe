@@ -1,5 +1,6 @@
 package com.ccr4ft3r.lightspeed.startup.bootstrap.transform.forge;
 
+import com.ccr4ft3r.lightspeed.startup.bootstrap.transform.CompatClassTransformer;
 import cpw.mods.modlauncher.api.ITransformer;
 import cpw.mods.modlauncher.api.ITransformerVotingContext;
 import cpw.mods.modlauncher.api.TransformerVoteResult;
@@ -56,7 +57,9 @@ public final class GameDataFreezeTransformer implements ITransformer<ClassNode> 
 
     @Override
     public TransformerVoteResult castVote(ITransformerVotingContext context) {
-        return TransformerVoteResult.YES;
+        return CompatClassTransformer.isLightspeedLoadedInGameLayer()
+                ? TransformerVoteResult.YES
+                : TransformerVoteResult.NO;
     }
 
     @Override

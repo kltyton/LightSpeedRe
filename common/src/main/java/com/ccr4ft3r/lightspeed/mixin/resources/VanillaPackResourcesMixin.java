@@ -153,7 +153,8 @@ public abstract class VanillaPackResourcesMixin implements IPackResources, Index
                 }
             }
         }
-        if (!GlobalCache.shouldCacheResourceExistence) {
+        if (!GlobalCache.shouldCacheResourceExistence
+                || (packType != PackType.CLIENT_RESOURCES && packType != PackType.SERVER_DATA)) {
             return;
         }
         boolean isClient = packType == PackType.CLIENT_RESOURCES;
@@ -184,6 +185,9 @@ public abstract class VanillaPackResourcesMixin implements IPackResources, Index
             if (index != null && index.getIfLoaded(packType) != null) {
                 return;
             }
+        }
+        if (packType != PackType.CLIENT_RESOURCES && packType != PackType.SERVER_DATA) {
+            return;
         }
         boolean isClient = packType == PackType.CLIENT_RESOURCES;
         Map<Object, Object> fastMap = lightspeed$fastMap(isClient);

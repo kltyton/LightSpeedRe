@@ -13,6 +13,19 @@ public record PreparedLanguageReload(
         Map<String, LanguageInfo> languages,
         List<String> loadOrder,
         boolean bidirectional,
-        ClientLanguage clientLanguage
+        ClientLanguage clientLanguage,
+        LanguageReloadPrefetch prefetchedResources
 ) {
+    public static final PreparedLanguageReload FAILED = new PreparedLanguageReload(
+            null, null, null, List.of(), false, null, null);
+
+    public boolean matchesOrder(List<String> actualOrder, boolean actualBidirectional) {
+        return bidirectional == actualBidirectional && loadOrder.equals(actualOrder);
+    }
+
+    public void release() {
+        if (prefetchedResources != null) {
+            prefetchedResources.clear();
+        }
+    }
 }

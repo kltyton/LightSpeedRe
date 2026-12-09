@@ -1,10 +1,12 @@
 package com.ccr4ft3r.lightspeed.mixin.client;
 
 import com.ccr4ft3r.lightspeed.cache.GlobalCache;
+import com.ccr4ft3r.lightspeed.client.resources.LanguageReloadPrefetch;
 import com.ccr4ft3r.lightspeed.client.resources.PreparedLanguageReload;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.logging.LogUtils;
 import net.minecraft.client.resources.language.ClientLanguage;
 import net.minecraft.client.resources.language.LanguageInfo;
 import net.minecraft.client.resources.language.LanguageManager;
@@ -14,6 +16,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.Unit;
 import net.minecraft.util.profiling.ProfilerFiller;
+import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -30,6 +33,8 @@ import java.util.stream.Stream;
 
 @Mixin(LanguageManager.class)
 public abstract class LanguageManagerMixin implements ResourceManagerReloadListener {
+    @Unique
+    private static final Logger LIGHTSPEED$LOGGER = LogUtils.getLogger();
 
     @Unique
     private final ThreadLocal<PreparedLanguageReload> lightspeed$preparedLanguage = new ThreadLocal<>();
@@ -68,6 +73,7 @@ public abstract class LanguageManagerMixin implements ResourceManagerReloadListe
         }
 
         String selected = this.currentCode;
+        // Always complete normally before barrier.wait so SimpleReloadInstance can never stall on an async error.
         return CompletableFuture.supplyAsync(() -> {
             Map<String, LanguageInfo> discovered = extractLanguages(resourceManager.listPacks());
             List<String> loadOrder = new ArrayList<>(2);
@@ -80,17 +86,35 @@ public abstract class LanguageManagerMixin implements ResourceManagerReloadListe
                     bidirectional = info.bidirectional();
                 }
             }
-            ClientLanguage clientLanguage = ClientLanguage.loadFrom(resourceManager, loadOrder, bidirectional);
+            List<String> requestedOrder = List.copyOf(loadOrder);
+            if (LanguageReloadPrefetch.supportsDirectBackgroundLoad()) {
+                ClientLanguage clientLanguage = ClientLanguage.loadFrom(
+                        resourceManager, new ArrayList<>(requestedOrder), bidirectional);
+                return new PreparedLanguageReload(
+                        resourceManager, selected, discovered, requestedOrder, bidirectional, clientLanguage, null);
+            }
+            LanguageReloadPrefetch prefetched = LanguageReloadPrefetch.prefetch(resourceManager, requestedOrder);
             return new PreparedLanguageReload(
-                    resourceManager, selected, discovered, loadOrder, bidirectional, clientLanguage);
-        }, backgroundExecutor).thenCompose(barrier::wait).thenAcceptAsync(prepared -> {
+                    resourceManager, selected, discovered, requestedOrder, bidirectional, null, prefetched);
+        }, backgroundExecutor).handle((prepared, error) -> {
+            if (error != null) {
+                LIGHTSPEED$LOGGER.warn(
+                        "Lightspeed async language preparation failed; falling back to synchronous apply", error);
+                return PreparedLanguageReload.FAILED;
+            }
+            return prepared != null ? prepared : PreparedLanguageReload.FAILED;
+        }).thenCompose(barrier::wait).thenAcceptAsync(prepared -> {
             reloadProfiler.startTick();
             reloadProfiler.push("listener");
             PreparedLanguageReload previous = this.lightspeed$preparedLanguage.get();
+            PreparedLanguageReload active = prepared == PreparedLanguageReload.FAILED ? null : prepared;
             try {
-                this.lightspeed$preparedLanguage.set(prepared);
+                this.lightspeed$preparedLanguage.set(active);
                 this.onResourceManagerReload(resourceManager);
             } finally {
+                if (active != null) {
+                    active.release();
+                }
                 if (previous == null) {
                     this.lightspeed$preparedLanguage.remove();
                 } else {
@@ -137,10 +161,19 @@ public abstract class LanguageManagerMixin implements ResourceManagerReloadListe
             ResourceManager resourceManager, List<String> filenames, boolean defaultRightToLeft,
             Operation<ClientLanguage> original) {
         PreparedLanguageReload prepared = lightspeed$getPreparedLanguage(resourceManager);
-        if (prepared != null
-                && prepared.bidirectional() == defaultRightToLeft
-                && prepared.loadOrder().equals(filenames)) {
-            return prepared.clientLanguage();
+        if (prepared != null && prepared.matchesOrder(filenames, defaultRightToLeft)) {
+            if (prepared.clientLanguage() != null) {
+                return prepared.clientLanguage();
+            }
+            LanguageReloadPrefetch prefetch = prepared.prefetchedResources();
+            if (prefetch != null) {
+                LanguageReloadPrefetch.PrefetchedResourceManager wrapped = prefetch.wrap(resourceManager);
+                try {
+                    return original.call(wrapped, filenames, defaultRightToLeft);
+                } finally {
+                    wrapped.release();
+                }
+            }
         }
         return original.call(resourceManager, filenames, defaultRightToLeft);
     }

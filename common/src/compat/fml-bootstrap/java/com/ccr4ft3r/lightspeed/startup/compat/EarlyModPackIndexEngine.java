@@ -80,6 +80,10 @@ public final class EarlyModPackIndexEngine {
             this.directoryPrefixes = directoryPrefixes;
         }
 
+        public boolean supports(PackType type) {
+            return type == PackType.CLIENT_RESOURCES || type == PackType.SERVER_DATA;
+        }
+
         public Set<String> namespaces(PackType type) {
             if (type == PackType.CLIENT_RESOURCES) {
                 return clientNamespaces;
@@ -660,6 +664,11 @@ public final class EarlyModPackIndexEngine {
     ) {
         if (rootPathsByType == null || rootPathsByType.isEmpty()) {
             return null;
+        }
+        for (PackType type : rootPathsByType.keySet()) {
+            if (type != PackType.CLIENT_RESOURCES && type != PackType.SERVER_DATA) {
+                return null;
+            }
         }
         Path assetsRoot = rootPathsByType.get(PackType.CLIENT_RESOURCES);
         Path dataRoot = rootPathsByType.get(PackType.SERVER_DATA);

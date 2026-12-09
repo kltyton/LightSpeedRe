@@ -196,7 +196,7 @@ public abstract class PathResourcePackMixin implements IPathResourcePack, IPackR
             return;
         }
         ModPackIndex modIndex = lightspeed$earlyModIndex;
-        if (modIndex != null) {
+        if (modIndex != null && modIndex.supports(type)) {
             if (!modIndex.contains(type, location.getNamespace(), location.getPath())) {
                 cir.setReturnValue(null);
                 return;
@@ -219,7 +219,8 @@ public abstract class PathResourcePackMixin implements IPathResourcePack, IPackR
             return;
         }
         ModPackIndex modIndex = lightspeed$earlyModIndex;
-        if (modIndex == null && !GlobalCache.shouldCacheWalkedPaths) {
+        boolean useModIndex = modIndex != null && modIndex.supports(type);
+        if (!useModIndex && !GlobalCache.shouldCacheWalkedPaths) {
             return;
         }
 
@@ -228,7 +229,7 @@ public abstract class PathResourcePackMixin implements IPathResourcePack, IPackR
             return;
         }
         String requestedPath = String.join("/", parts);
-        if (modIndex != null) {
+        if (useModIndex) {
             ResourcePathIndex pathIndex = modIndex.pathIndex(type, namespace);
             if (pathIndex != null) {
                 pathIndex.forEachAtOrUnder(requestedPath, resourcePath -> {
@@ -377,13 +378,13 @@ public abstract class PathResourcePackMixin implements IPathResourcePack, IPackR
     @Override
     public ResourcePathIndex lightspeed$earlyPathIndex(PackType type, String namespace) {
         ModPackIndex earlyIndex = lightspeed$earlyModIndex;
-        return earlyIndex == null ? null : earlyIndex.pathIndex(type, namespace);
+        return earlyIndex != null && earlyIndex.supports(type) ? earlyIndex.pathIndex(type, namespace) : null;
     }
 
     @Override
     public Boolean lightspeed$hasIndexedResource(PackType type, ResourceLocation location) {
         ModPackIndex earlyIndex = lightspeed$earlyModIndex;
-        if (GlobalCache.isEnabled && earlyIndex != null) {
+        if (GlobalCache.isEnabled && earlyIndex != null && earlyIndex.supports(type)) {
             return earlyIndex.contains(type, location.getNamespace(), location.getPath());
         }
         List<String> cachedPaths = lightspeed$getCachedFilePaths(type, location.getNamespace());
@@ -419,7 +420,7 @@ public abstract class PathResourcePackMixin implements IPathResourcePack, IPackR
             return null;
         }
         ModPackIndex earlyIndex = lightspeed$earlyModIndex;
-        if (earlyIndex != null) {
+        if (earlyIndex != null && earlyIndex.supports(type)) {
             if (!path.isEmpty() && FileUtil.decomposePath(path).result().isEmpty()) {
                 return null;
             }

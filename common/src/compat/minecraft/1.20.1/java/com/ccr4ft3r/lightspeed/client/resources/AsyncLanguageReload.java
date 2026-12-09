@@ -24,9 +24,16 @@ public final class AsyncLanguageReload {
             Map<String, LanguageInfo> languages,
             List<String> loadOrder,
             boolean bidirectional,
-            ClientLanguage clientLanguage) {
+            ClientLanguage clientLanguage,
+            LanguageReloadPrefetch prefetchedResources) {
         public boolean matchesOrder(List<String> actualOrder, boolean actualBidirectional) {
             return bidirectional == actualBidirectional && loadOrder.equals(actualOrder);
+        }
+
+        public void release() {
+            if (prefetchedResources != null) {
+                prefetchedResources.clear();
+            }
         }
     }
 }

@@ -2,6 +2,7 @@ package com.ccr4ft3r.lightspeed.client;
 
 import com.ccr4ft3r.lightspeed.client.startup.ClientStartupState;
 import com.ccr4ft3r.lightspeed.client.startup.StartupTimeText;
+import com.ccr4ft3r.lightspeed.config.FabricLightspeedConfig;
 import com.ccr4ft3r.lightspeed.startup.metrics.StartupMetrics;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
@@ -19,7 +20,8 @@ public final class FabricClientInitializer implements ClientModInitializer {
             if (screen instanceof TitleScreen) {
                 StartupMetrics.mark("title-screen-init");
                 ScreenEvents.afterExtract(screen).register((rendered, graphics, mouseX, mouseY, delta) -> {
-                    if (ClientStartupState.overlayClear(client) && StartupTimeText.get() != null) {
+                    if (FabricLightspeedConfig.shouldShowStartupTime()
+                            && ClientStartupState.overlayClear(client) && StartupTimeText.get() != null) {
                         graphics.text(client.font, StartupTimeText.get(), 2, graphics.guiHeight() - 20, 0xFFFFFFFF);
                     }
                 });

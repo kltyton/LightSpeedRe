@@ -18,7 +18,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.List;
@@ -70,7 +70,7 @@ public final class PackPathIndex implements ICache {
         if (cached == null || cached.size() != PackType.values().length) {
             return null;
         }
-        Map<PackType, Set<String>> copy = new EnumMap<>(PackType.class);
+        Map<PackType, Set<String>> copy = new HashMap<>(PackType.values().length * 2);
         for (PackType type : PackType.values()) {
             Object encoded = ((Map<?, ?>) cached).get(type);
             if (!(encoded instanceof Set<?> names)) {

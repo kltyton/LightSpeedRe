@@ -13,6 +13,7 @@ import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.IntInsnNode;
 import org.objectweb.asm.tree.JumpInsnNode;
 import org.objectweb.asm.tree.LabelNode;
+import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.VarInsnNode;
@@ -24,6 +25,17 @@ public final class ResourceLocationHashTransformer extends CompatClassTransforme
     private static final String TARGET = "net.minecraft.resources.ResourceLocation";
     private static final String TARGET_INTERNAL = "net/minecraft/resources/ResourceLocation";
     private static final String CACHED_HASH_FIELD = "lightspeed$cachedHash";
+    // ASCII bitmasks for [0..63] and [64..127] (bit = c & 63):
+    // Namespace: '-' (45), '.' (46), '0'..'9' (48..57), '_' (95 -> 31), 'a'..'z' (97..122 -> 33..58).
+    // Path:      namespace chars plus '/' (47).
+    private static final long NAMESPACE_MASK_LO = 0x03FF600000000000L;
+    private static final long PATH_MASK_LO = 0x03FFE00000000000L;
+    private static final long VALID_MASK_HI = 0x07FFFFFE80000000L;
+
+    @Override
+    protected boolean requiresGameLayerMod() {
+        return false;
+    }
 
     @Override
     public ClassNode transform(ClassNode input, ITransformerVotingContext context) {
@@ -135,29 +147,46 @@ public final class ResourceLocationHashTransformer extends CompatClassTransforme
             }
             if (("m_135828_".equals(method.name) || "validPathChar".equals(method.name))
                     && "(C)Z".equals(method.desc)) {
-                rewriteCharLookup(method, "PATH_CHARS");
+                rewriteCharLookup(method, PATH_MASK_LO);
             } else if (("m_135835_".equals(method.name) || "validNamespaceChar".equals(method.name))
                     && "(C)Z".equals(method.desc)) {
-                rewriteCharLookup(method, "NAMESPACE_CHARS");
+                rewriteCharLookup(method, NAMESPACE_MASK_LO);
             }
         }
     }
 
-    private static void rewriteCharLookup(MethodNode method, String tableField) {
+    private static void rewriteCharLookup(MethodNode method, long lowMask) {
         InsnList rewritten = new InsnList();
+        LabelNode highHalfLabel = new LabelNode();
         LabelNode outOfRangeLabel = new LabelNode();
+
         rewritten.add(new VarInsnNode(Opcodes.ILOAD, 0));
-        rewritten.add(new IntInsnNode(Opcodes.BIPUSH, 127));
-        rewritten.add(new JumpInsnNode(Opcodes.IF_ICMPGT, outOfRangeLabel));
-        rewritten.add(new FieldInsnNode(
-                Opcodes.GETSTATIC,
-                "com/ccr4ft3r/lightspeed/startup/compat/ResourceLocationLookupSupport",
-                tableField,
-                "[Z"
-        ));
+        rewritten.add(new IntInsnNode(Opcodes.BIPUSH, -128));
+        rewritten.add(new InsnNode(Opcodes.IAND));
+        rewritten.add(new JumpInsnNode(Opcodes.IFNE, outOfRangeLabel));
+
         rewritten.add(new VarInsnNode(Opcodes.ILOAD, 0));
-        rewritten.add(new InsnNode(Opcodes.BALOAD));
+        rewritten.add(new IntInsnNode(Opcodes.BIPUSH, 64));
+        rewritten.add(new JumpInsnNode(Opcodes.IF_ICMPGE, highHalfLabel));
+
+        rewritten.add(new LdcInsnNode(lowMask));
+        rewritten.add(new VarInsnNode(Opcodes.ILOAD, 0));
+        rewritten.add(new InsnNode(Opcodes.LUSHR));
+        rewritten.add(new InsnNode(Opcodes.L2I));
+        rewritten.add(new InsnNode(Opcodes.ICONST_1));
+        rewritten.add(new InsnNode(Opcodes.IAND));
         rewritten.add(new InsnNode(Opcodes.IRETURN));
+
+        rewritten.add(highHalfLabel);
+        rewritten.add(new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
+        rewritten.add(new LdcInsnNode(VALID_MASK_HI));
+        rewritten.add(new VarInsnNode(Opcodes.ILOAD, 0));
+        rewritten.add(new InsnNode(Opcodes.LUSHR));
+        rewritten.add(new InsnNode(Opcodes.L2I));
+        rewritten.add(new InsnNode(Opcodes.ICONST_1));
+        rewritten.add(new InsnNode(Opcodes.IAND));
+        rewritten.add(new InsnNode(Opcodes.IRETURN));
+
         rewritten.add(outOfRangeLabel);
         rewritten.add(new FrameNode(Opcodes.F_SAME, 0, null, 0, null));
         rewritten.add(new InsnNode(Opcodes.ICONST_0));
@@ -171,7 +200,7 @@ public final class ResourceLocationHashTransformer extends CompatClassTransforme
         if (method.localVariables != null) {
             method.localVariables.clear();
         }
-        method.maxStack = Math.max(method.maxStack, 2);
+        method.maxStack = Math.max(method.maxStack, 3);
         method.maxLocals = Math.max(method.maxLocals, 1);
     }
 
