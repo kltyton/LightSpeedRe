@@ -1,6 +1,7 @@
 package com.ccr4ft3r.lightspeed.startup.compat;
 
 import com.ccr4ft3r.lightspeed.cache.resource.ResourcePathIndex;
+import com.ccr4ft3r.lightspeed.startup.bootstrap.index.EarlyJarIndexPersistence;
 import com.ccr4ft3r.lightspeed.startup.bootstrap.index.EarlyZipResourceIndex;
 import com.ccr4ft3r.lightspeed.startup.compat.EarlyModPackIndexEngine.ModPackIndex;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
@@ -232,6 +233,9 @@ final class ModPackIndexStore {
     }
 
     private static void load(Path instanceDir) {
+        if (!EarlyJarIndexPersistence.enabled(instanceDir)) {
+            return;
+        }
         Path file = instanceDir.resolve(CACHE_RELATIVE_PATH);
         if (!Files.isRegularFile(file)) {
             return;
@@ -280,7 +284,7 @@ final class ModPackIndexStore {
     }
 
     private static void save(Path instanceDir) {
-        if (ENTRIES.isEmpty()) {
+        if (ENTRIES.isEmpty() || !EarlyJarIndexPersistence.enabled(instanceDir)) {
             return;
         }
         Path target = instanceDir.resolve(CACHE_RELATIVE_PATH);

@@ -26,6 +26,12 @@ The base mod works out of the box with no extra JVM arguments.
 
 Forge 1.20.1 and NeoForge 1.21.1 builds include an optional embedded Bootstrap Agent for early classloading, module resolution, archive I/O, and Mixin dispatch optimization. On PCL and Prism Launcher, LightSpeedRe prepares the local Agent on demand and provides instance-relative arguments to copy so each player can configure it locally.
 
+### Disable the two early disk indexes (Forge 1.20.1 & NeoForge 1.21.1)
+
+If a modpack update can replace a JAR with another of the same size and timestamp, ship an empty `config/lightspeed-disable-early-disk-indexes` file in the instance. On the next launch, LightSpeedRe rebuilds the ZIP and mod resource pack indexes in memory instead of reading or writing their disk copies. This is independent of `verifyJarHash` and leaves other caches enabled.
+
+Before removing the marker to re-enable disk reuse, delete `early-zip-index-v2.bin` and `mod-pack-index-v1.bin` in the instance's `lightspeed-cache` directory so they are rebuilt from current JARs.
+
 ## Fix a Lightspeed Agent Startup Error
 
 If Java exits with **Error opening zip file or JAR manifest missing** or **agent library failed Agent_OnLoad** referencing `lightspeed-bootstrap-agent-*.jar`, remove the stale launcher arguments before starting Minecraft:

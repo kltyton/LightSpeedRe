@@ -319,6 +319,17 @@ tasks.register('verifyPixelSnapshotCodec', JavaExec) {
     mainClass = 'com.ccr4ft3r.lightspeed.client.cache.assets.PixelSnapshotCodecCheck'
 }
 
+tasks.register('verifyEarlyJarIndexPersistence', JavaExec) {
+    group = 'verification'
+    description = 'Checks that both early disk indexes respect the instance opt-out.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    javaLauncher = javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    mainClass = 'com.ccr4ft3r.lightspeed.startup.compat.EarlyJarIndexPersistenceCheck'
+}
+
 tasks.register('verifyShaderProgramIdentity', JavaExec) {
     group = 'verification'
     description = 'Verifies shader binary keys cover processed source, attributes, vertex format, and driver identity.'
@@ -492,7 +503,7 @@ tasks.named('check').configure {
             tasks.named('verifyNeutralCacheCodec'),
             tasks.named('verifySnapshotFaultIsolation'),
             tasks.named('verifyPixelSnapshotCodec'),
-            tasks.named('verifyShaderProgramIdentity'),
+            tasks.named('verifyShaderProgramIdentity'), tasks.named('verifyEarlyJarIndexPersistence'),
             tasks.named('verifyLaunchProfileInstaller'),
             tasks.named('verifyStartupAdvice'), tasks.named('verifyStartupMetrics'), tasks.named('verifyStartupTaskPlan'),
             tasks.named('verifyLauncherRefresh'),

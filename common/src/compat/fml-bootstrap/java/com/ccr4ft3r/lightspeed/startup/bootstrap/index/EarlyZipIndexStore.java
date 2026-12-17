@@ -34,6 +34,9 @@ final class EarlyZipIndexStore {
     }
 
     static Map<String, CachedArchive> load(Path instanceDirectory) {
+        if (!EarlyJarIndexPersistence.enabled(instanceDirectory)) {
+            return Map.of();
+        }
         Path file = cachePath(instanceDirectory);
         if (!Files.isRegularFile(file)) {
             return Map.of();
@@ -69,7 +72,7 @@ final class EarlyZipIndexStore {
     }
 
     static void save(Path instanceDirectory, Map<String, CachedArchive> snapshot) {
-        if (instanceDirectory == null || snapshot == null || snapshot.isEmpty()) {
+        if (snapshot == null || snapshot.isEmpty() || !EarlyJarIndexPersistence.enabled(instanceDirectory)) {
             return;
         }
         Path target = cachePath(instanceDirectory);

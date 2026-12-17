@@ -26,6 +26,12 @@ LightSpeedRe 是面向 Forge、NeoForge 与 Fabric 的 Minecraft 客户端启动
 
 Forge 1.20.1 与 NeoForge 1.21.1 发行包内嵌可选的 Bootstrap Agent，用于加速早期类加载、模块图解析、归档读取与 Mixin 分发。在 PCL 与 Prism Launcher 上，LightSpeedRe 仅在需要时准备本机 Agent，并提供基于游戏目录的相对路径参数供玩家自行复制配置。
 
+### 停用两个早期磁盘索引（Forge 1.20.1 与 NeoForge 1.21.1）
+
+如果整合包更新可能用大小和修改时间都相同的 JAR 替换旧文件，可在实例中放置空文件 `config/lightspeed-disable-early-disk-indexes`。下次启动时，LightSpeedRe 会在内存中重新构建 ZIP 索引和 Mod 资源包索引，不再读取或写入这两个磁盘索引。此设置独立于 `verifyJarHash`，其他缓存不受影响。
+
+如需移除标记并重新启用磁盘索引，请先删除实例 `lightspeed-cache` 目录中的 `early-zip-index-v2.bin` 和 `mod-pack-index-v1.bin`，让索引从当前 JAR 重新生成。
+
 ## 启动报错时如何删除 Agent 参数
 
 如果 Java 提示 **Error opening zip file or JAR manifest missing** 或 **agent library failed Agent_OnLoad**，且报错涉及 `lightspeed-bootstrap-agent-*.jar`，请在启动游戏前清理旧参数：
